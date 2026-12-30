@@ -38,7 +38,7 @@ class ChatMessage(BaseModel):
 def get_profile(db: Database, idol_number: int) -> dict:
     profile = idols.get_idol(db, idol_number)
     if profile is None:
-        raise HTTPException(404, "아이돌을 찾을 수 없습니다.")
+        raise HTTPException(400, "아이돌을 찾을 수 없습니다.")
     return profile
 
 
