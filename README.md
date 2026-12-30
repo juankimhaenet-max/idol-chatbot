@@ -294,26 +294,47 @@ Day 17에서 완성한 FastAPI와 Next.js 화면을 복사했다. 린트와 포�
 
 ### 1단계 테스트 설계
 - 최종 설계: [docs/test-plan.md](docs/test-plan.md)
-- 추가로 고른 항목과 이유:
-- 직접 검토해 고치거나 뺀 것:
+- 추가로 고른 항목과 이유
+  - **토큰 만료** — 미로그인 요청만 확인하면 만료된 토큰을 받아 주는 오류를 놓칠 수 있다. [세션 조회 조건](app/db/auth.py)에 따라 만료 1초 전에는 대화가 가능하고 만료 시점부터는 401로 거절하는지 확인하기로 했다.
+  - **아이돌별 대화 분리** — 같은 팬이 여러 아이돌과 대화할 때 다른 아이돌에게 한 말이 섞이지 않아야 한다. [대화 조회 코드](app/db/chat.py)에서 화면에 보여 줄 전체 기록과 모델에 전달할 최근 기록을 각각 확인하기로 했다.
+  - **답변 도중 오류** — 팬이 잘린 답변을 정상 답변으로 오해할 수 있다. [SSE 명세](docs/api-spec.md)와 [저장 처리 순서](app/services/chat_stream.py)를 기준으로 첫 글 조각을 보낸 뒤 모델 오류가 나면 `done` 없이 종료되고 대화 기록도 그대로인지 확인하기로 했다.
+- 직접 검토해 고치거나 뺀 것
+  - 세 항목이 각각 다른 문제를 확인하므로 모두 포함했다. 초안에서 따로 나뉘어 있던 필수 6개와 추가 3개를 한 표로 합치고 구분 열을 넣었다. 뺀 항목은 없다.
 
 ### 2단계 테스트 코드
-- 모델, DB, 이미지 생성, 현재 시각을 테스트에서 대신한 방법:
-- 거절된 요청의 모델 호출이 0번인지 확인한 방법과 이유:
-- 메시지와 답이 DB 에 저장됐는지 확인한 방법과 이유:
-- 추천에서 알아본 것과 내 의견:
+- 모델, DB, 이미지 생성, 현재 시각을 테스트에서 대신한 방법
+  - [Mock 모델](tests/mock_model.py)이 정해진 답변과 도구 호출을 반환하게 했다. 실제 LangGraph와 사진 도구를 거치고 Codex를 실행하는 함수만 임시 PNG를 저장하도록 바꿨다.
+  - [공통 테스트 환경](tests/conftest.py)에서 `tmp_path`로 테스트마다 별도 SQLite 파일과 사진 폴더를 만들었다. 인증과 대화, 사진 생성에 쓰는 시각은 2027년 1월 10일 낮 12시(한국시간)로 고정했다.
+- 거절된 요청의 모델 호출이 0번인지 확인한 방법과 이유
+  - 상태 코드만 보면 모델을 먼저 호출한 뒤 요청을 거절해도 알 수 없다. [요청 검증 테스트](tests/test_chat_errors.py)에서 에이전트와 SSE 최종 답변 모델의 호출을 같은 Mock에 기록하고 401, 404, 422 응답 뒤에 `assert_not_called()`로 확인했다. 정상 요청에서는 호출이 기록되는지도 확인했다.
+- 메시지와 답이 DB에 저장됐는지 확인한 방법과 이유
+  - [저장 테스트](tests/test_chat_storage.py)에서 JSON과 SSE 응답을 끝까지 받은 뒤 새 DB 연결로 `chat_messages`를 직접 조회했다. 팬과 아이돌 번호, 질문과 답변의 순서, 내용, 사진 주소를 비교했다. 이어서 GET으로 팬 A에게는 두 건이 보이고 팬 B에게는 빈 목록이 오는지 확인했다.
+- 추천에서 알아본 것과 내 의견
+  - `dependency_overrides`로 요청의 DB 연결을 바꿔도 앱 초기화와 SSE 저장은 별도로 DB를 연다. 그래서 `monkeypatch`로 앱 시작 전에 경로도 바꿨다. 여러 연결이 같은 데이터를 읽어야 해서 임시 파일 DB를 선택했다.
+
+#### 테스트 결과
+
+- [최종 설계](docs/test-plan.md)의 필수 6개와 추가 3개를 API 종류와 입력에 따라 20건으로 나눴다. 첫 실행과 오류 검증 후 재실행에서 각각 20건 모두 통과했다. 실행 전후 저장소 루트에 `idol.db`와 `photos/`가 없음을 확인했다. [SSE 테스트](tests/test_chat_stream.py)에서는 인사와 사진 요청의 이벤트 순서, 응답 중단 시 완료 이벤트와 저장 기록이 남지 않는 것을 확인했다.
+- Ruff 린트 통과, 루트 `app/`과 `tests/` 38개 파일 포맷 검사 통과, `uv run mypy app` 32개 파일 오류 없음. 전체 포맷 검사에서 발견된 이전 과제 보관본의 서식 차이는 그대로 두었다.
 
 ### 틀린 코드를 찾은 결과
 
 | 틀리게 바꾼 곳 | 실패한 테스트 | 기대한 값과 실제 값 |
 |---|---|---|
-| | | |
+| 임시 복사본의 `app/api/chat.py`에서 `get_profile()`의 404를 400으로 변경 | `test_chat_unknown_idol[json]`, `test_chat_unknown_idol[sse]` | 두 요청 모두 기대값 404, 실제값 400으로 실패. 404로 복원한 뒤 두 건 모두 통과 |
 
 ### 3단계 CI
-- 정한 워크플로 설계와 이유:
-- PR 주소:
-- 실패한 step 과 로그에서 찾은 줄:
-- 고친 방법:
+- 정한 워크플로 설계와 이유
+  - [CI 워크플로](.github/workflows/ci.yml)는 main 대상 PR을 열거나 다시 열 때, PR에 커밋을 추가할 때, main에 push할 때 실행한다. 문서만 수정한 PR에서도 필수 검사가 대기 상태로 남지 않도록 경로 필터는 쓰지 않았다.
+  - 이전 과제 보관본의 포맷 차이가 현재 챗봇의 병합을 막지 않도록 Ruff는 루트의 `app tests`, mypy는 `app`, pytest는 `tests`를 검사한다. 파일을 자동 수정하지 않고 린트, 포맷, 타입 검사, 테스트를 한 작업에서 차례로 실행한다.
+  - 로컬과 같은 환경을 만들기 위해 Python은 `.python-version`, 패키지는 `uv sync --locked`로 맞췄다. 실행 시간은 10분으로 제한하고 같은 PR에 새 커밋이 올라오면 이전 실행을 취소한다.
+  - [main 보호 규칙](https://github.com/juankimhaenet-max/idol-chatbot/rules/30871258)에 PR과 GitHub Actions의 `chatbot-ci` 통과를 필수로 지정했다. 개인 과제여서 필수 리뷰 수는 0명으로 정하고 강제 푸시와 예외 적용은 허용하지 않았다.
+- [PR #1](https://github.com/juankimhaenet-max/idol-chatbot/pull/1)에서 [첫 실행](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52700920373)은 로컬과 동일하게 20건이 통과했다.
+- 실패한 단계와 로그
+  - `2d142f6`에서 없는 아이돌의 응답을 404에서 400으로 바꿨다. [Pytest 단계](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52701115687/job/163100486159)에서 `test_chat_unknown_idol[json]`과 `test_chat_unknown_idol[sse]`가 모두 `assert 400 == 404`로 실패했다. 전체 결과는 2건 실패, 18건 통과였다.
+  - 로컬에서도 같은 두 건이 실패했다. CI 실패가 확정된 뒤 GitHub PR API에서 `mergeable_state=blocked`와 `merged=false`를 확인했다. [실패 화면](outputs/ci-failed.png)
+- 고친 방법
+  - `4a01e97`에서 `get_profile()`의 응답을 404로 복원했다. 테스트 기대값은 유지했다. [재실행](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52701250312)에서 20건 모두 통과했고 PR 상태가 `clean`으로 바뀌었다. [통과 화면](outputs/ci-passed.png)
 
 ### 심화에서 한 것
 - 고른 심화:
@@ -324,10 +345,10 @@ Day 17에서 완성한 FastAPI와 Next.js 화면을 복사했다. 린트와 포�
 
 마친 항목은 `[ ]` 안에 알파벳 `v`를 적어 `[v]`로 바꿉니다.
 
-- [ ] 테스트 설계가 `docs/test-plan.md` 에 있고, 표의 항목마다 테스트가 있습니다
-- [ ] 1~3단계의 기술적 의사결정과 틀린 코드를 찾은 결과를 내 말로 적었습니다
-- [ ] 테스트가 API 키와 Codex 없이 통과하고, `idol.db` 를 만들지 않습니다
-- [ ] PR 의 검사가 통과했고, 실패한 화면과 통과한 화면의 캡처가 `outputs/` 에 있습니다
-- [ ] `.env`, `idol.db`, `photos/` 를 GitHub 저장소에 올리지 않았습니다
+- [v] 테스트 설계가 `docs/test-plan.md` 에 있고, 표의 항목마다 테스트가 있습니다
+- [v] 1~3단계의 기술적 의사결정과 틀린 코드를 찾은 결과를 내 말로 적었습니다
+- [v] 테스트가 API 키와 Codex 없이 통과하고, `idol.db` 를 만들지 않습니다
+- [v] PR 의 검사가 통과했고, 실패한 화면과 통과한 화면의 캡처가 `outputs/` 에 있습니다
+- [v] `.env`, `idol.db`, `photos/` 를 GitHub 저장소에 올리지 않았습니다
 
 PR 을 병합한 뒤 내 `idol-chatbot` 저장소의 주소(예: `https://github.com/사용자이름/idol-chatbot`)를 플로우업 22차 과제에 제출합니다.
