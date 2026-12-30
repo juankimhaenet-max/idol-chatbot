@@ -324,10 +324,17 @@ Day 17에서 완성한 FastAPI와 Next.js 화면을 복사했다. 린트와 포�
 | 임시 복사본의 `app/api/chat.py`에서 `get_profile()`의 404를 400으로 변경 | `test_chat_unknown_idol[json]`, `test_chat_unknown_idol[sse]` | 두 요청 모두 기대값 404, 실제값 400으로 실패. 404로 복원한 뒤 두 건 모두 통과 |
 
 ### 3단계 CI
-- 정한 워크플로 설계와 이유:
-- PR 주소:
-- 실패한 step 과 로그에서 찾은 줄:
-- 고친 방법:
+- 정한 워크플로 설계와 이유
+  - [CI 워크플로](.github/workflows/ci.yml)는 main 대상 PR을 열거나 다시 열 때, PR에 커밋을 추가할 때, main에 push할 때 실행한다. 문서만 수정한 PR에서도 필수 검사가 대기 상태로 남지 않도록 경로 필터는 쓰지 않았다.
+  - 이전 과제 보관본의 포맷 차이가 현재 챗봇의 병합을 막지 않도록 Ruff는 루트의 `app tests`, mypy는 `app`, pytest는 `tests`를 검사한다. 파일을 자동 수정하지 않고 린트, 포맷, 타입 검사, 테스트를 한 작업에서 차례로 실행한다.
+  - 로컬과 같은 환경을 만들기 위해 Python은 `.python-version`, 패키지는 `uv sync --locked`로 맞췄다. 실행 시간은 10분으로 제한하고 같은 PR에 새 커밋이 올라오면 이전 실행을 취소한다.
+  - [main 보호 규칙](https://github.com/juankimhaenet-max/idol-chatbot/rules/30871258)에 PR과 GitHub Actions의 `chatbot-ci` 통과를 필수로 지정했다. 개인 과제여서 필수 리뷰 수는 0명으로 정하고 강제 푸시와 예외 적용은 허용하지 않았다.
+- [PR #1](https://github.com/juankimhaenet-max/idol-chatbot/pull/1)에서 [첫 실행](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52700920373)은 로컬과 동일하게 20건이 통과했다.
+- 실패한 단계와 로그
+  - `2d142f6`에서 없는 아이돌의 응답을 404에서 400으로 바꿨다. [Pytest 단계](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52701115687/job/163100486159)에서 `test_chat_unknown_idol[json]`과 `test_chat_unknown_idol[sse]`가 모두 `assert 400 == 404`로 실패했다. 전체 결과는 2건 실패, 18건 통과였다.
+  - 로컬에서도 같은 두 건이 실패했다. CI 실패가 확정된 뒤 GitHub PR API에서 `mergeable_state=blocked`와 `merged=false`를 확인했다. [실패 화면](outputs/ci-failed.png)
+- 고친 방법
+  - `4a01e97`에서 `get_profile()`의 응답을 404로 복원했다. 테스트 기대값은 유지했다. [재실행](https://github.com/juankimhaenet-max/idol-chatbot/actions/runs/52701250312)에서 20건 모두 통과했고 PR 상태가 `clean`으로 바뀌었다. [통과 화면](outputs/ci-passed.png)
 
 ### 심화에서 한 것
 - 고른 심화:
@@ -338,10 +345,10 @@ Day 17에서 완성한 FastAPI와 Next.js 화면을 복사했다. 린트와 포�
 
 마친 항목은 `[ ]` 안에 알파벳 `v`를 적어 `[v]`로 바꿉니다.
 
-- [ ] 테스트 설계가 `docs/test-plan.md` 에 있고, 표의 항목마다 테스트가 있습니다
-- [ ] 1~3단계의 기술적 의사결정과 틀린 코드를 찾은 결과를 내 말로 적었습니다
-- [ ] 테스트가 API 키와 Codex 없이 통과하고, `idol.db` 를 만들지 않습니다
-- [ ] PR 의 검사가 통과했고, 실패한 화면과 통과한 화면의 캡처가 `outputs/` 에 있습니다
-- [ ] `.env`, `idol.db`, `photos/` 를 GitHub 저장소에 올리지 않았습니다
+- [v] 테스트 설계가 `docs/test-plan.md` 에 있고, 표의 항목마다 테스트가 있습니다
+- [v] 1~3단계의 기술적 의사결정과 틀린 코드를 찾은 결과를 내 말로 적었습니다
+- [v] 테스트가 API 키와 Codex 없이 통과하고, `idol.db` 를 만들지 않습니다
+- [v] PR 의 검사가 통과했고, 실패한 화면과 통과한 화면의 캡처가 `outputs/` 에 있습니다
+- [v] `.env`, `idol.db`, `photos/` 를 GitHub 저장소에 올리지 않았습니다
 
 PR 을 병합한 뒤 내 `idol-chatbot` 저장소의 주소(예: `https://github.com/사용자이름/idol-chatbot`)를 플로우업 22차 과제에 제출합니다.
