@@ -1,9 +1,11 @@
+import os
 from collections.abc import Iterator
+from hmac import compare_digest
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Annotated
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.db.database import connect
@@ -11,7 +13,14 @@ from app.services import auth
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / "data"
-DB_PATH = PROJECT_DIR / "idol.db"
+STORAGE_DIR = Path(os.environ.get("IDOL_STORAGE_DIR", PROJECT_DIR))
+DB_PATH = STORAGE_DIR / "idol.db"
+
+
+def require_service_key(request: Request, x_api_key: Annotated[str | None, Header()] = None) -> None:
+    expected = request.app.state.service_api_key.get_secret_value()
+    if not x_api_key or not compare_digest(x_api_key.encode(), expected.encode()):
+        raise HTTPException(401, "서비스 API 키가 없거나 올바르지 않습니다.")
 
 
 def get_db() -> Iterator[Connection]:

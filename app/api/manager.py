@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.api.schedules import Schedule
-from app.core.dependencies import Database, require_manager
+from app.core.dependencies import Database, require_manager, require_service_key
 from app.services import schedules
 
 router = APIRouter(
     prefix="/manager",
     tags=["매니저"],
-    dependencies=[Depends(require_manager)],
+    dependencies=[Depends(require_service_key), Depends(require_manager)],
     responses={401: {"description": "인증 실패"}, 403: {"description": "매니저 권한 없음"}},
 )
 ISO_WITH_OFFSET = re.compile(

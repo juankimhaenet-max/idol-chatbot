@@ -9,7 +9,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, StringConstraints
 
 from app.agents.tools import ChatContext
-from app.core.dependencies import DATA_DIR, CurrentUser, Database
+from app.core.dependencies import DATA_DIR, CurrentUser, Database, require_service_key
 from app.services import chat, chat_stream, idols
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ def read_history(idol_number: int, user: CurrentUser, db: Database) -> list[dict
     return chat.history(db, user["id"], idol_number)
 
 
-@router.post("/{idol_number}/chat", response_model=ChatReply)
+@router.post("/{idol_number}/chat", response_model=ChatReply, dependencies=[Depends(require_service_key)])
 def send_message(
     idol_number: int,
     body: ChatInput,
@@ -112,6 +112,7 @@ def prepare_stream(
 @router.post(
     "/{idol_number}/chat/stream",
     response_class=EventSourceResponse,
+    dependencies=[Depends(require_service_key)],
     responses={503: {"description": "대화 모델 미설정"}},
 )
 async def send_message_stream(

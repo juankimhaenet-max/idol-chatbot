@@ -1,4 +1,5 @@
 import logging
+import os
 from _thread import LockType
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -61,6 +62,9 @@ def remember_fan(content: str, runtime: ToolRuntime[ChatContext]) -> str:
 def send_photo(scene: str, runtime: ToolRuntime[ChatContext]) -> str:
     """허용되는 사진을 부탁받으면 답하기 전에 호출합니다. scene에는 인물 외의 장면만 짧게 적습니다."""
     ctx = runtime.context
+    if os.getenv("IDOL_PHOTOS_ENABLED", "1") == "0":
+        runtime.stream_writer({"tool": "send_photo", "message": "사진을 보낼 수 있는지 확인하고 있어요."})
+        return "지금은 새 사진을 만들 수 없어. 사진 없이 팬에게 말로 답해 줘."
     scene = scene.strip()
     if not scene or len(scene) > 500:
         logger.info("send_photo 생략 (장면 길이)")

@@ -5,7 +5,9 @@ from app.core.dependencies import PROJECT_DIR
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
+    service_api_key: SecretStr = SecretStr("")
+    manager_password: SecretStr = SecretStr("")
     upstage_api_key: SecretStr | None = None
 
     @classmethod
@@ -26,4 +28,10 @@ class Settings(BaseSettings):
 
 
 def load_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if (
+        not settings.service_api_key.get_secret_value().strip()
+        or not settings.manager_password.get_secret_value().strip()
+    ):
+        raise ValueError("SERVICE_API_KEY와 MANAGER_PASSWORD가 필요합니다.")
+    return settings

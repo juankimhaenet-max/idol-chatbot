@@ -4,12 +4,15 @@ from sqlite3 import Connection
 from app.core.security import hash_password, hash_token, new_token, verify_password
 from app.db import auth
 
-SESSION_LIFETIME = timedelta(hours=24)
+SESSION_LIFETIME = timedelta(hours=1)
 
 
-def ensure_manager(db: Connection) -> None:
-    if auth.find_user(db, "manager") is None:
-        auth.insert_user(db, "manager", "매니저", hash_password("manager1234"), "manager")
+def ensure_manager(db: Connection, password: str) -> None:
+    manager = auth.find_user(db, "manager")
+    if manager is None:
+        auth.insert_user(db, "manager", "매니저", hash_password(password), "manager")
+    elif not verify_password(password, manager["password_hash"]):
+        auth.change_manager_password(db, manager["id"], hash_password(password))
 
 
 def register(db: Connection, username: str, password: str, nickname: str) -> dict | None:

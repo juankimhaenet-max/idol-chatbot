@@ -1,0 +1,33 @@
+services:
+  app:
+    image: ghcr.io/juankimhaenet-max/idol-chatbot:${GIT_SHA:?Set GIT_SHA to the deployed commit}
+    build: .
+    restart: unless-stopped
+    environment:
+      SERVICE_API_KEY: ${SERVICE_API_KEY:?Set SERVICE_API_KEY}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:?Set MANAGER_PASSWORD}
+      UPSTAGE_API_KEY: ${UPSTAGE_API_KEY:?Set UPSTAGE_API_KEY}
+      GIT_SHA: ${GIT_SHA}
+      DEPLOYED_AT: ${DEPLOYED_AT:?Set DEPLOYED_AT once per deployment}
+    volumes:
+      - storage:/srv/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "8001:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  storage:
