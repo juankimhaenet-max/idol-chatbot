@@ -1,5 +1,12 @@
 # 버추얼 아이돌 API 최종 명세
 
+## 배포와 인증
+
+- `GET /health`는 `{"status":"ok"}`, `GET /version`은 `git_sha`와 `deployed_at`을 반환한다. 두 요청은 키와 로그인이 필요 없다. 배포 시 입력한 커밋과 UTC 시각을 사용하며 로컬 기본값은 각각 `local`이다.
+- `POST /idols/{idol_number}/chat`, `POST /idols/{idol_number}/chat/stream`, `POST /manager/schedules`에는 서버가 `X-API-Key`를 추가한다. 키 누락·불일치는 모델 실행 및 SSE 시작 전에 401로 거절한다. 매니저 요청에서 정상 키와 팬 토큰을 함께 보내면 403이다.
+- 로그인 세션은 1시간 유효하다. 매니저 비밀번호는 `MANAGER_PASSWORD`에서 읽으며 비밀번호 변경 후 앱을 시작하면 기존 매니저 세션은 만료된다.
+- VM에서 사진 생성이 비활성화된 경우 텍스트 답변만 제공하며 `photo_url`은 `null`이다. 기존 사진과 프로필은 계속 조회할 수 있다.
+
 ## 공통 규칙
 
 - 로그인이 필요한 요청에는 Authorization: Bearer <token> 헤더를 붙입니다. 권한이 필요한 기능은 API에서 역할을 확인합니다.

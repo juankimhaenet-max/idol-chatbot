@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app import main
 from app.agents import tools
@@ -62,7 +63,7 @@ def fake_photo(monkeypatch, photo_dir):
 @pytest.fixture
 def client(monkeypatch, db_path, photo_dir, mock_model, fake_photo, fixed_time):
     for key in (
-        "IDOL_BRIDGE_TOKEN",
+        "IDOL_PHOTOS_ENABLED",
         "UPSTAGE_API_KEY",
         "LANGSMITH_TRACING",
         "LANGCHAIN_TRACING_V2",
@@ -74,7 +75,11 @@ def client(monkeypatch, db_path, photo_dir, mock_model, fake_photo, fixed_time):
     monkeypatch.setattr(
         main,
         "load_settings",
-        lambda: SimpleNamespace(upstage_api_key=SimpleNamespace(get_secret_value=lambda: "offline")),
+        lambda: SimpleNamespace(
+            upstage_api_key=SecretStr("offline"),
+            service_api_key=SecretStr("test-key"),
+            manager_password=SecretStr("test-manager-password"),
+        ),
     )
     monkeypatch.setattr(main, "build_model", lambda key: mock_model)
 
@@ -85,6 +90,7 @@ def client(monkeypatch, db_path, photo_dir, mock_model, fake_photo, fixed_time):
     monkeypatch.setitem(main.app.dependency_overrides, dependencies.get_db, test_db)
     monkeypatch.setattr(main.app, "state", type(main.app.state)())
     with TestClient(main.app) as http:
+        http.headers["X-API-Key"] = "test-key"
         yield http
 
 

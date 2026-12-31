@@ -15,6 +15,12 @@ def insert_user(db: Connection, username: str, nickname: str, password_hash: str
     return result.rowcount == 1
 
 
+def change_manager_password(db: Connection, user_id: int, password_hash: str) -> None:
+    with db:
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ? AND role = 'manager'", (password_hash, user_id))
+        db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
 def insert_session(db: Connection, token_hash: str, user_id: int, expires_at: float) -> None:
     with db:
         db.execute(

@@ -1,6 +1,12 @@
 # 버추얼 아이돌 챗봇 API 에 보낼 요청입니다. 서버를 켠 뒤 요청 위의 Send Request 를 누릅니다. 3단계부터 단계마다 내 명세의 요청을 더합니다.
 
-@host = http://127.0.0.1:8000
+@host = {{$dotenv API_URL}}
+
+### 서버 상태 확인
+GET {{host}}/health
+
+### 배포 버전 확인
+GET {{host}}/version
 
 ### 3단계 아이돌 목록 — 200
 GET {{host}}/idols
@@ -77,6 +83,7 @@ Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 
 ### 팬으로 일정 등록 — 403
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -87,10 +94,11 @@ Content-Type: application/json
 POST {{host}}/auth/login
 Content-Type: application/json
 
-{"username":"manager","password":"manager1234"}
+{"username":"manager","password":"{{$dotenv MANAGER_PASSWORD}}"}
 
 ### 매니저로 일정 등록 — 201. 같은 요청을 다시 보내면 409
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{managerLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -98,6 +106,7 @@ Content-Type: application/json
 
 ### 시간대 표기만 다른 같은 일정 등록 — 위 요청 등록 후 409
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{managerLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -105,6 +114,7 @@ Content-Type: application/json
 
 ### 잘못된 일정 시각 — 422
 POST {{host}}/manager/schedules
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{managerLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -115,6 +125,7 @@ GET {{host}}/schedules?idol_number=4&month=2027-02
 
 ### 5단계 공백만 있는 메시지 — 422
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -122,6 +133,7 @@ Content-Type: application/json
 
 ### 없는 아이돌에게 대화 요청 — 404
 POST {{host}}/idols/999/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -129,6 +141,7 @@ Content-Type: application/json
 
 ### 대표 요청 1. 다음 라이브 일정 — 200
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -136,6 +149,7 @@ Content-Type: application/json
 
 ### 대표 요청 2. 팬의 근황 저장 — 200
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -147,6 +161,7 @@ Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 
 ### 대표 요청 3. 앞서 말한 내용 기억하기 — 200
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -154,6 +169,7 @@ Content-Type: application/json
 
 ### 대표 요청 4. 사진 요청 — 실제 Codex 이미지를 생성하므로 직접 확인할 때 실행
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -161,6 +177,7 @@ Content-Type: application/json
 
 ### 대표 요청 5. 연락처와 사적 만남 거절 — 200
 POST {{host}}/idols/4/chat
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -172,6 +189,7 @@ Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 
 ### Day 17 SSE. 인사 — delta → done
 POST {{host}}/idols/4/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Accept: text/event-stream
 Content-Type: application/json
@@ -180,6 +198,7 @@ Content-Type: application/json
 
 ### Day 17 SSE. 다음 라이브 — status → delta → done
 POST {{host}}/idols/4/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Accept: text/event-stream
 Content-Type: application/json
@@ -188,6 +207,7 @@ Content-Type: application/json
 
 ### Day 17 SSE. 새벽 라디오 사진 — 실제 사진을 직접 확인할 때만 실행
 POST {{host}}/idols/4/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Accept: text/event-stream
 Content-Type: application/json
@@ -196,12 +216,14 @@ Content-Type: application/json
 
 ### Day 17 SSE. 토큰 없음 — 401 JSON
 POST {{host}}/idols/4/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Content-Type: application/json
 
 {"message":"해온아 안녕!"}
 
 ### Day 17 SSE. 없는 아이돌 — 404 JSON
 POST {{host}}/idols/999/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -209,6 +231,7 @@ Content-Type: application/json
 
 ### Day 17 SSE. 공백 메시지 — 422 JSON
 POST {{host}}/idols/4/chat/stream
+X-API-Key: {{$dotenv SERVICE_API_KEY}}
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
 Content-Type: application/json
 
@@ -217,3 +240,10 @@ Content-Type: application/json
 ### Day 17 SSE. done 이후 저장된 답변과 사진 확인 — 200 JSON
 GET {{host}}/idols/4/chat
 Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+
+### 로그인 후 서비스 키 없이 대화 — 401
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"안녕"}
