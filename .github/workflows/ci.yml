@@ -1,4 +1,4 @@
-name: CI
+name: CI / CD
 
 on:
   pull_request:
@@ -41,13 +41,102 @@ jobs:
 
       # 이전 과제 보관본은 검사 대상에서 제외한다.
       - name: Ruff lint
-        run: uv run --locked ruff check app tests
+        run: uv run --locked ruff check app tests scripts
 
       - name: Ruff format
-        run: uv run --locked ruff format --check app tests
+        run: uv run --locked ruff format --check app tests scripts
 
       - name: Mypy
-        run: uv run --locked mypy app
+        run: uv run --locked mypy app scripts/verify_deployment.py
+
+      - name: Check deployment script
+        run: bash -n scripts/deploy.sh
 
       - name: Pytest
         run: uv run --locked pytest tests -v
+
+  build-and-push:
+    needs: chatbot-ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/juankimhaenet-max/idol-chatbot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check image
+        run: |
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
+          docker run --rm --network none "$IMAGE:$GITHUB_SHA" sh -ec '
+            test "$(id -u)" != 0
+            test -z "$(find /srv/app -name ".env*" -o -name "idol.db*" -o -name photos)"
+            test -f /srv/app/data/profiles/my_idol.png
+            python -c "import app.main"
+          '
+      - name: Publish to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+      - if: always()
+        run: docker logout ghcr.io
+
+  deploy:
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: idol-chatbot-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure SSH
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ vars.VM_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          test -n "$VM_HOST" && test -n "$VM_USER" || exit 1
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/idol_deploy_key
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host idol-vm
+            HostName $VM_HOST
+            User $VM_USER
+            IdentityFile ~/.ssh/idol_deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+            ServerAliveInterval 15
+            ServerAliveCountMax 3
+          EOF
+      - name: Deploy chatbot
+        id: rollout
+        run: ssh idol-vm "bash -s -- deploy $GITHUB_SHA" < scripts/deploy.sh
+      - name: Verify public deployment version
+        id: verify
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: python3 scripts/verify_deployment.py
+      - name: Confirm deployment
+        run: ssh idol-vm "bash -s -- confirm $GITHUB_SHA" < scripts/deploy.sh
+      - name: Roll back failed deployment
+        if: failure() && (steps.rollout.outcome == 'failure' || steps.verify.outcome == 'failure')
+        run: ssh idol-vm "bash -s -- rollback $GITHUB_SHA" < scripts/deploy.sh
+      - name: Remove SSH private key
+        if: always()
+        run: rm -f ~/.ssh/idol_deploy_key
